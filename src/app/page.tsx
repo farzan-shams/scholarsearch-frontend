@@ -1,65 +1,159 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import Navbar from "@/components/Navbar";
+import SuggestionsDropdown from "@/components/SuggestionsDropdown";
+import { getSuggestions } from "@/lib/api";
+import { Suggestion } from "@/types/paper";
+
+export default function LandingPage() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+
+  const justSelectedRef = useRef(false);
+
+  useEffect(() => {
+    if (justSelectedRef.current) {
+      justSelectedRef.current = false;
+      return;
+    }
+
+    function clearSuggestions() {
+      setSuggestions([]);
+      setShowSuggestions(false);
+    }
+
+    if (query.trim() === "") {
+      clearSuggestions();
+      return;
+    }
+
+    let isCancelled = false;
+    const timer = setTimeout(async () => {
+      const results = await getSuggestions(query);
+      if (!isCancelled) {
+        setSuggestions(results);
+        setShowSuggestions(results.length > 0);
+        setHighlightedIndex(-1);
+      }
+    }, 150);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  function navigateToSearch(text: string) {
+    const trimmed = text.trim();
+    if (trimmed === "") return;
+    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    navigateToSearch(query);
+  }
+
+  function handleSelectSuggestion(title: string) {
+    justSelectedRef.current = true;
+    setQuery(title);
+    setShowSuggestions(false);
+    setHighlightedIndex(-1);
+    navigateToSearch(title);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!showSuggestions || suggestions.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+    } else if (e.key === "Enter" && highlightedIndex >= 0) {
+      e.preventDefault();
+      handleSelectSuggestion(suggestions[highlightedIndex].title);
+    } else if (e.key === "Escape") {
+      setShowSuggestions(false);
+      setHighlightedIndex(-1);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <>
+      <Navbar />
+      <main className="flex min-h-screen flex-col items-center justify-start pt-32 bg-slate-50 px-4 dark:bg-slate-900">
+        <h1 className="mb-8 text-5xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          ScholarSearch
+        </h1>
+
+        <form onSubmit={handleSubmit} className="relative w-full max-w-xl">
+          <input
+            type="text"
+            value={
+              highlightedIndex >= 0 && suggestions[highlightedIndex]
+              ? suggestions[highlightedIndex].title
+              : query
+            }
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setHighlightedIndex(-1);
+            }}
+            onKeyDown={handleKeyDown}
+            onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+            onBlur={() => setShowSuggestions(false)}
+            placeholder="Search by title, author, or institution, e.g. 'Stanford' or 'quantum computing'"
+            autoFocus
+            autoComplete="off"
+            role="combobox"
+            aria-expanded={showSuggestions}
+            aria-autocomplete="list"
+            aria-controls="search-suggestions-listbox"
+            aria-activedescendant={
+              highlightedIndex >= 0 && suggestions[highlightedIndex]
+                ? `search-suggestion-${suggestions[highlightedIndex].id}`
+                : undefined
+            }
+            className={`w-full border border-slate-300 bg-white px-6 py-4 text-lg text-slate-900 placeholder-slate-400 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-500 ${
+              showSuggestions
+                ? "rounded-t-xl rounded-b-none border-b-0"
+                : "rounded-xl"
+            }`}
+          />
+
+          {
+            <button
+              type="submit"
+              aria-label="Search"
+              className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.35-4.35" />
+              </svg>
+            </button>
+          }
+
+          {showSuggestions && (
+            <SuggestionsDropdown
+              suggestions={suggestions}
+              highlightedIndex={highlightedIndex}
+              onSelect={handleSelectSuggestion}
+              onHighlight={setHighlightedIndex}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+          )}
+        </form>
+
+        <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">
+          Search 1,000,000+ academic papers by title, author, or institution.
+        </p>
       </main>
-    </div>
+    </>
   );
 }
